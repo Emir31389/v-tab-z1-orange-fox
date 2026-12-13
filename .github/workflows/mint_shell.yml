@@ -1,0 +1,46 @@
+name: Mint Shell Runner
+on:
+  workflow_dispatch:
+    inputs:
+      cmd_b64:
+        required: true
+      workdir:
+        required: false
+        default: '.'
+permissions:
+  contents: write
+concurrency:
+  group: mint-shell
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      PIP_BREAK_SYSTEM_PACKAGES: "1"
+      CMD_B64: ${{ github.event.inputs.cmd_b64 }}
+      WORKDIR: ${{ github.event.inputs.workdir }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Execute
+        shell: bash
+        run: |
+          mkdir -p "$WORKDIR"
+          echo "$CMD_B64" | base64 -d > /tmp/cmd.sh
+          cd "$WORKDIR"
+          printf '___OUT_%s___\n' START
+          bash /tmp/cmd.sh 2>&1
+          RC=$?
+          if [ "$RC" -ne 0 ]; then echo "[cikis kodu: $RC]"; fi
+          printf '___OUT_%s___\n' END
+      - name: Sync
+        run: |
+          git config user.name "mint"
+          git config user.email "mint@kernelmaymunu.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "mint: workspace sync"
+            git push
+          fi
